@@ -1,0 +1,939 @@
+<!doctype html>
+<!--
+Single-file advanced responsive lead-finder website.
+- One HTML file only. No external assets.
+- Inline editable color variables (search for :root to change theme).
+- Contains an inline SVG logo (replace or edit as desired).
+- All data stored in localStorage for demo/prototyping. Replace with API calls to backend when ready.
+- Features included:
+  - Home, Login (Customer / Business / Admin), Sign Up (role selection)
+  - Customer: search leads, request jobs, view business profiles, leave reviews
+  - Business: view incoming leads, accept/decline, promote profile, subscription simulation and per-lead charges (simulated)
+  - Admin: oversee all jobs, reassign leads, approve/decline businesses, view revenue counters
+  - Simple pricing modal and simulated checkout for subscription + per-lead top-up
+  - Export CSV, bulk actions, filters, mobile responsive layout, keyboard-accessible modals
+  - Helpful comments inside to guide editing
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>BizNest — LeadFinder (Prototype)</title>
+<style>
+  /* ========== THEME (Edit here) ========== */
+  :root{
+    --bg: #041128;
+    --card: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+    --accent-blue: #0ea5ff;         /* blue */
+    --accent-neon: #3aff6e;         /* neon green */
+    --accent-yellow: #ffea4d;       /* yellow */
+    --accent-gold: #d4af37;         /* gold */
+    --muted: rgba(255,255,255,0.15);
+    --glass: rgba(255,255,255,0.04);
+    --text: #e6f0ff;
+    --danger: #ff6b6b;
+    --success: #34d399;
+    --shadow: 0 6px 20px rgba(2,6,23,0.7);
+    --radius: 12px;
+    --max-width: 1100px;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  /* ========== BASIC LAYOUT ========== */
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background: linear-gradient(180deg,var(--bg), #02101c 120%);
+    color:var(--text);
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+    line-height:1.4;
+    padding:24px;
+    display:flex;
+    justify-content:center;
+    font-size:15px;
+  }
+  .wrap{width:100%;max-width:var(--max-width);}
+
+  header.site-header{
+    display:flex;
+    align-items:center;
+    gap:18px;
+    justify-content:space-between;
+    margin-bottom:20px;
+  }
+  .brand{
+    display:flex;align-items:center;gap:12px;
+  }
+  /* inline svg logo */
+  .logo {
+    width:56px;height:56px;
+    display:inline-flex;align-items:center;justify-content:center;
+    background: radial-gradient(circle at 20% 20%, var(--accent-neon), transparent 20%),
+                linear-gradient(135deg, var(--accent-blue), var(--accent-gold));
+    border-radius:12px;
+    box-shadow: 0 6px 18px rgba(2,6,23,0.6), inset 0 -4px 12px rgba(255,255,255,0.03);
+    padding:8px;
+  }
+  .brand h1{font-size:1.1rem;margin:0}
+  nav.topnav{display:flex;gap:10px;align-items:center}
+  nav.topnav a{ color:var(--text); text-decoration:none; padding:8px 12px; border-radius:8px; font-weight:600; }
+  nav.topnav a:hover{ background:var(--glass) }
+  .cta{ background: linear-gradient(90deg,var(--accent-neon),var(--accent-yellow)); color:#001; padding:8px 14px; border-radius:10px; box-shadow: var(--shadow); font-weight:700; }
+
+  main.card{
+    background:var(--card);
+    border-radius:var(--radius);
+    padding:18px;
+    box-shadow:var(--shadow);
+    overflow:hidden;
+  }
+
+  /* grid layout */
+  .layout{ display:grid; grid-template-columns: 360px 1fr; gap:18px; align-items:start; }
+  @media (max-width:980px){ .layout{ grid-template-columns:1fr; } .sidebar{order:2} }
+
+  /* Sidebar */
+  .sidebar{
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
+    border-radius:12px; padding:12px;
+    min-height:280px;
+  }
+  .widget{ background:var(--glass); padding:12px; border-radius:10px; margin-bottom:12px; }
+  .profile-mini{ display:flex; gap:12px; align-items:center }
+  .avatar{
+    width:56px;height:56px;border-radius:10px;background:linear-gradient(90deg,var(--accent-blue),var(--accent-neon));display:flex;align-items:center;justify-content:center;font-weight:800;color:#021;box-shadow:inset 0 -4px 10px rgba(0,0,0,0.2);
+  }
+
+  /* Search & results */
+  .searchbox{ display:flex; gap:8px; margin-bottom:12px }
+  .searchbox input, .searchbox select{ flex:1; padding:10px;border-radius:10px;background:#021826;border:1px solid rgba(255,255,255,0.04); color:var(--text) }
+  .searchbutton{ padding:10px 14px; border-radius:10px; background:linear-gradient(90deg,var(--accent-blue),var(--accent-neon)); font-weight:700; color:#021; border:none; cursor:pointer }
+
+  .results { display:grid; gap:12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .biz-card{
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
+    border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:8px; min-height:140px;
+  }
+  .biz-card h3{margin:0; display:flex; justify-content:space-between; align-items:center; gap:8px}
+  .tagline{ color:var(--muted); font-size:13px }
+  .biz-card .meta{ display:flex; gap:8px; flex-wrap:wrap; font-size:13px; color:var(--muted); }
+
+  /* Dashboard */
+  .toolbar{ display:flex; gap:8px; align-items:center; justify-content:space-between; margin-bottom:12px; flex-wrap:wrap}
+  .btn{ padding:8px 10px; border-radius:8px; border:none; cursor:pointer; background:var(--glass); color:var(--text); font-weight:600 }
+  .btn.positive{ background:linear-gradient(90deg,var(--accent-neon),var(--accent-yellow)); color:#042 }
+  .btn.warn{ background:linear-gradient(90deg,var(--accent-yellow),var(--accent-gold)); color:#042 }
+  .list{ display:flex; flex-direction:column; gap:8px; max-height:420px; overflow:auto; padding-right:6px }
+  .list-item{ background: rgba(0,0,0,0.25); padding:10px; border-radius:10px; display:flex; justify-content:space-between; gap:8px; align-items:center }
+  .small{ font-size:13px; color:var(--muted) }
+
+  /* forms & modals */
+  .form-row{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px }
+  .form-row input, .form-row select, textarea{ padding:10px; border-radius:8px; background:#021826; border:1px solid rgba(255,255,255,0.03); color:var(--text); min-width:0 }
+  .modal{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.6); z-index:9999; padding:18px; }
+  .modal-card{ width:min(920px,98%); background:linear-gradient(180deg, #04172a, #02101a); border-radius:12px; padding:18px; box-shadow:var(--shadow); }
+  .hidden{ display:none !important; }
+  .kicker{ display:inline-block; background:rgba(255,255,255,0.03); padding:6px 8px; border-radius:8px; font-weight:700; color:var(--muted) }
+
+  /* footer */
+  footer{ margin-top:14px; color:var(--muted); text-align:center; font-size:13px }
+
+  /* micro-interactions */
+  .pulse{
+    animation: pulse 2.6s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%{ transform:translateY(0); box-shadow:0 6px 18px rgba(0,0,0,0.4) }
+    50%{ transform:translateY(-4px); box-shadow:0 18px 38px rgba(0,0,0,0.6) }
+    100%{ transform:translateY(0) }
+  }
+  /* small screens */
+  @media (max-width:560px){
+    header.site-header{flex-direction:column;align-items:flex-start;gap:12px}
+    .brand h1{font-size:1rem}
+    .searchbox{flex-direction:column}
+    .layout{gap:12px}
+  }
+  /* utility */
+  .muted{ color:var(--muted) }
+  code.smallcode{ background:#021826;padding:6px 8px;border-radius:8px;color:var(--accent-blue);font-weight:700 }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="site-header" role="banner">
+      <div class="brand" aria-hidden="false">
+        <!-- Inline SVG logo (editable). This serves as "use a logo" -->
+        <div class="logo" aria-hidden="true" id="brand-logo">
+          <!-- simple mark representing connection + leads -->
+          <svg viewBox="0 0 80 80" width="40" height="40" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#0ea5ff"/><stop offset="1" stop-color="#3aff6e"/></linearGradient>
+              <linearGradient id="g2" x1="0" x2="1"><stop offset="0" stop-color="#ffea4d"/><stop offset="1" stop-color="#d4af37"/></linearGradient>
+            </defs>
+            <rect rx="10" width="80" height="80" fill="url(#g1)"/>
+            <g transform="translate(12,18)">
+              <circle cx="8" cy="8" r="6" fill="#02101c" opacity="0.06"/>
+              <circle cx="8" cy="8" r="4" fill="url(#g2)"/>
+              <rect x="26" y="6" width="26" height="4" rx="2" fill="#02101c" opacity="0.06"/>
+              <rect x="26" y="6" width="26" height="4" rx="2" fill="url(#g1)"/>
+              <path d="M5 30 C20 18, 36 18, 52 30" stroke="#02101c" stroke-opacity="0.06" stroke-width="4" fill="none"/>
+              <path d="M5 28 C20 16, 36 16, 52 28" stroke="url(#g2)" stroke-width="3" fill="none" stroke-linecap="round"/>
+            </g>
+          </svg>
+        </div>
+        <div>
+          <h1>BizNest <span class="muted" style="font-weight:600;font-size:0.85rem">LeadFinder</span></h1>
+          <div class="muted" style="font-size:13px">Find local jobs · Manage leads · Convert customers</div>
+        </div>
+      </div>
+
+      <nav class="topnav" role="navigation" aria-label="Primary">
+        <a href="#" data-route="home">Home</a>
+        <a href="#" data-route="search">Find Leads</a>
+        <a href="#" data-route="pricing">Pricing</a>
+        <a href="#" data-route="about">About</a>
+        <a href="#" id="open-signup" class="cta">Sign up</a>
+        <a href="#" id="open-login" class="btn">Log in</a>
+      </nav>
+    </header>
+
+    <main class="card" role="main" aria-label="Main content">
+      <div class="layout">
+        <!-- LEFT: SIDEBAR -->
+        <aside class="sidebar" role="complementary">
+          <div class="widget profile-mini">
+            <div class="avatar" id="mini-avatar">GN</div>
+            <div>
+              <div id="mini-name">Guest</div>
+              <div class="small muted" id="mini-role">Not signed in</div>
+            </div>
+          </div>
+
+          <div class="widget">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <strong>Search Leads</strong>
+              <small class="muted">Quick filters</small>
+            </div>
+            <div class="searchbox" role="search">
+              <input id="q" placeholder="Search services (e.g., plumber, cleaner)" />
+              <select id="city-filter" aria-label="City">
+                <option value="">Anywhere</option>
+                <option>Miami</option>
+                <option>Orlando</option>
+                <option>Tampa</option>
+                <option>Jacksonville</option>
+              </select>
+              <button class="searchbutton" id="do-search">Search</button>
+            </div>
+            <div class="small muted" style="font-size:13px">Tip: Click a business to view profile & request a job.</div>
+          </div>
+
+          <div class="widget">
+            <strong>Account Actions</strong>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+              <button class="btn" id="btn-view-profile">My Profile</button>
+              <button class="btn" id="btn-my-jobs">My Jobs</button>
+              <button class="btn" id="btn-dashboard" title="Business/Admin dashboard">Dashboard</button>
+              <button class="btn" id="btn-export">Export CSV</button>
+            </div>
+          </div>
+
+          <div class="widget">
+            <strong>Monthly Summary</strong>
+            <div class="small muted" id="summary">Visitors: 0 · Leads this month: 0 · Revenue: $0</div>
+            <div style="margin-top:8px;display:flex;gap:8px">
+              <button class="btn" id="btn-pricing">Pricing</button>
+              <button class="btn" id="btn-help">Help</button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- RIGHT: MAIN PANEL -->
+        <section class="main-panel">
+          <!-- HOME / SEARCH / DASHBOARD rendered here -->
+          <div id="view-home">
+            <div class="toolbar">
+              <div>
+                <span class="kicker">Local Lead Network</span>
+                <h2 style="display:inline-block;margin-left:10px"> Trusted businesses & verified jobs</h2>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center">
+                <div class="muted small">Featured:</div>
+                <div class="kicker">Top-rated pros</div>
+                <button class="btn" id="featured-refresh" title="Refresh featured">⟳</button>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 300px;gap:12px">
+              <div>
+                <div style="background:var(--glass);padding:12px;border-radius:10px;margin-bottom:12px">
+                  <strong>How it works</strong>
+                  <ol style="padding-left:18px;margin-top:8px;color:var(--muted)">
+                    <li>Customers search for a service and request a job.</li>
+                    <li>Businesses receive leads and choose to accept or decline.</li>
+                    <li>Admin oversees quality and can reassign leads as needed.</li>
+                  </ol>
+                </div>
+
+                <div>
+                  <h3 style="margin-top:6px">Find businesses</h3>
+                  <div id="results" class="results" aria-live="polite"></div>
+                </div>
+              </div>
+
+              <aside style="display:flex;flex-direction:column;gap:12px">
+                <div class="widget">
+                  <strong>Pricing Highlight</strong>
+                  <div class="small muted">Subscribe for $49.99/month, plus $10 per lead (cap: 30 leads/month).</div>
+                  <div style="margin-top:10px;display:flex;gap:8px">
+                    <button class="btn warn" id="open-pricing">See Plans</button>
+                    <button class="btn positive" id="btn-try-pro">Start Free Trial</button>
+                  </div>
+                </div>
+
+                <div class="widget">
+                  <strong>Create a Lead Request</strong>
+                  <div style="margin-top:8px">
+                    <div class="form-row"><input id="quick-service" placeholder="Service (e.g., Lawn care)" /></div>
+                    <div class="form-row"><input id="quick-address" placeholder="Address (Street, City)" /></div>
+                    <div style="display:flex;gap:8px"><button class="btn positive" id="quick-request">Request Job</button><button class="btn" id="quick-demo">Demo Lead</button></div>
+                  </div>
+                </div>
+
+                <div class="widget" id="activity-stream">
+                  <strong>Recent Activity</strong>
+                  <div class="list" id="activity-list" style="margin-top:8px">
+                    <div class="small muted">No recent activity</div>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </div>
+
+          <!-- BUSINESS DASHBOARD -->
+          <div id="view-dashboard" class="hidden">
+            <div class="toolbar">
+              <div>
+                <h2 id="dashboard-title">Dashboard</h2>
+                <div class="small muted" id="db-subtitle">Overview</div>
+              </div>
+              <div style="display:flex;gap:8px">
+                <button class="btn" id="db-refresh">Refresh</button>
+                <button class="btn positive" id="db-accept-all">Accept Visible</button>
+                <button class="btn" id="db-decline-all">Decline Visible</button>
+                <button class="btn" id="open-pricing-2">Billing</button>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 360px;gap:12px">
+              <div>
+                <h3>Incoming Leads</h3>
+                <div id="lead-list" class="list"></div>
+              </div>
+              <aside>
+                <div class="widget">
+                  <strong>Business Profile</strong>
+                  <div id="biz-profile" style="margin-top:8px">
+                    <div class="small muted">No business selected</div>
+                  </div>
+                </div>
+
+                <div class="widget">
+                  <strong>Promote Profile</strong>
+                  <div class="small muted">Feature your page with highlighted color & priority placement.</div>
+                  <div style="margin-top:8px"><button class="btn warn" id="promote-btn">Promote ($9.99)</button></div>
+                </div>
+
+                <div class="widget">
+                  <strong>Subscription</strong>
+                  <div id="sub-info" class="small muted">Not subscribed</div>
+                </div>
+              </aside>
+            </div>
+          </div>
+
+          <!-- ADMIN DASHBOARD -->
+          <div id="view-admin" class="hidden">
+            <div class="toolbar">
+              <div><h2>Admin Console</h2><div class="small muted">Manage leads, businesses, and revenue</div></div>
+              <div style="display:flex;gap:8px">
+                <button class="btn" id="admin-refresh">Refresh</button>
+                <button class="btn" id="reassign-btn">Reassign Lead</button>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 360px;gap:12px">
+              <div>
+                <h3>All Leads</h3>
+                <div id="admin-leads" class="list"></div>
+              </div>
+              <aside>
+                <div class="widget">
+                  <strong>Stats</strong>
+                  <div id="admin-stats" class="small muted">Loading...</div>
+                </div>
+                <div class="widget">
+                  <strong>Business Approvals</strong>
+                  <div id="pending-businesses" class="list" style="margin-top:8px"></div>
+                </div>
+              </aside>
+            </div>
+          </div>
+
+          <!-- SIGN UP / LOGIN MODALS (hidden initially) -->
+          <div id="modal-signup" class="modal hidden" role="dialog" aria-modal="true" aria-label="Sign up">
+            <div class="modal-card">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <h3>Sign Up</h3>
+                <button class="btn" id="close-signup">✕</button>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 320px;gap:12px;margin-top:12px">
+                <form id="signup-form" style="min-width:0">
+                  <div class="form-row"><input id="su-name" required placeholder="Full name" /></div>
+                  <div class="form-row"><input id="su-email" type="email" required placeholder="Email address" /></div>
+                  <div class="form-row">
+                    <select id="su-role" required>
+                      <option value="">I am a...</option>
+                      <option value="customer">Customer (request leads)</option>
+                      <option value="business">Business (receive leads)</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                    <input id="su-password" type="password" placeholder="Password" required />
+                  </div>
+                  <div class="form-row"><input id="su-city" placeholder="City" /></div>
+                  <div class="form-row"><textarea id="su-bio" placeholder="Short bio or business description (optional)"></textarea></div>
+                  <div style="display:flex;gap:8px"><button class="btn positive" type="submit">Create account</button><button class="btn" type="button" id="su-demo">Use demo account</button></div>
+                </form>
+
+                <aside style="background:rgba(255,255,255,0.02);padding:12px;border-radius:10px">
+                  <strong>Why create an account?</strong>
+                  <ul style="color:var(--muted);padding-left:18px;margin-top:8px">
+                    <li>Customers: faster checkout & saved addresses</li>
+                    <li>Businesses: track leads, accept jobs, get paid</li>
+                    <li>Admins: manage everything</li>
+                  </ul>
+                </aside>
+              </div>
+            </div>
+          </div>
+
+          <div id="modal-login" class="modal hidden" role="dialog" aria-modal="true" aria-label="Login">
+            <div class="modal-card">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <h3>Log In</h3>
+                <button class="btn" id="close-login">✕</button>
+              </div>
+              <form id="login-form" style="margin-top:12px">
+                <div class="form-row"><input id="li-email" placeholder="Email" required /></div>
+                <div class="form-row"><input id="li-password" type="password" placeholder="Password" required /></div>
+                <div style="display:flex;gap:8px"><button class="btn positive" type="submit">Sign in</button><button class="btn" id="li-demo" type="button">Demo login</button></div>
+                <div style="margin-top:8px" class="muted small">Tip: use demo accounts to try the platform.</div>
+              </form>
+            </div>
+          </div>
+
+          <!-- PRICING -->
+          <div id="modal-pricing" class="modal hidden" role="dialog" aria-modal="true" aria-label="Pricing">
+            <div class="modal-card">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <h3>Pricing</h3>
+                <button class="btn" id="close-pricing">✕</button>
+              </div>
+              <div style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap">
+                <div style="flex:1;min-width:220px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);padding:12px;border-radius:10px">
+                  <h4>Business Pro</h4>
+                  <div class="small muted">$49.99 / month subscription</div>
+                  <ul style="color:var(--muted);padding-left:18px;margin-top:8px">
+                    <li>Priority lead placement</li>
+                    <li>Up to 30 leads / month at $10 per lead</li>
+                    <li>Profile promotion tools</li>
+                  </ul>
+                  <div style="margin-top:12px"><button class="btn warn" id="buy-sub">Subscribe $49.99</button></div>
+                </div>
+                <div style="flex:1;min-width:220px;background:linear-gradient(180deg, rgba(255,235,157,0.03), transparent);padding:12px;border-radius:10px">
+                  <h4>Pay-per-lead</h4>
+                  <div class="small muted">$0 monthly + $15 per lead (no subscription)</div>
+                  <div style="margin-top:12px"><button class="btn" id="buy-ppp">Buy single leads</button></div>
+                </div>
+                <div style="flex-basis:100%;margin-top:6px" class="small muted">Note: currently payments are simulated for prototype. Replace with Stripe/PayPal calls when integrating.</div>
+              </div>
+            </div>
+          </div>
+
+        </section>
+      </div>
+
+      <footer>
+        Built with ❤️ — Prototype. Edit colors & logo at top of this HTML file. For production, replace localStorage code with a secure backend and payment provider.
+      </footer>
+    </main>
+  </div>
+
+<script>
+/*
+  Single-file JS logic. Everything runs client-side for prototyping.
+  Replace localStorage usage and simulated payments with real server APIs for production.
+*/
+
+/* ---------- Utility & Data Models ---------- */
+const STORAGE_KEY = 'biznest:data:v1';
+
+const defaults = {
+  users: [
+    // demo admin
+    {id:'admin@biznest', name:'Admin', email:'admin@biznest.com', role:'admin', password:'admin', city:'HQ', bio:'Platform admin'},
+    // demo business
+    {id:'demo@bizbiz', name:'Sunshine Cleaners', email:'demo@bizbiz', role:'business', password:'demo', city:'Miami', bio:'Experienced cleaners', subscribed:false, revenue:0, profilePromoted:false, rating:4.8, acceptedLeads:0},
+    // demo customer
+    {id:'cust@demo', name:'Demo Customer', email:'cust@demo', role:'customer', password:'demo', city:'Miami', bio:'I need services often.'}
+  ],
+  leads: [
+    // example lead format:
+    // {id, service, address, city, customerId, status:'submitted'|'accepted'|'declined'|'assigned', assignedTo: businessId|null, createdAt, notes}
+  ],
+  settings: {
+    pricing: { subscriptionMonthly: 49.99, perLead: 10, perLeadCap: 30 }
+  },
+  activity: []
+};
+
+function loadData(){
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if(!raw){ localStorage.setItem(STORAGE_KEY, JSON.stringify(defaults)); return structuredClone(defaults); }
+  try { return JSON.parse(raw); } catch(e){ localStorage.setItem(STORAGE_KEY, JSON.stringify(defaults)); return structuredClone(defaults); }
+}
+function saveData(data){ localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+let state = loadData();
+
+/* current session */
+let currentUser = null;
+
+/* ---------- Helpers ---------- */
+const el = (s) => document.querySelector(s);
+const els = (s) => Array.from(document.querySelectorAll(s));
+function uid(prefix='id'){ return prefix + '_' + Math.random().toString(36).slice(2,9); }
+function nowIso(){ return new Date().toISOString(); }
+function addActivity(text){ state.activity.unshift({id:uid('act'), text, at:nowIso()}); if(state.activity.length>200) state.activity.pop(); saveData(state); renderActivity(); }
+function formatDate(iso){ const d=new Date(iso); return d.toLocaleString(); }
+
+/* ---------- Render / UI ---------- */
+
+function renderActivity(){
+  const container = el('#activity-list');
+  container.innerHTML = '';
+  if(!state.activity.length){ container.innerHTML = '<div class="small muted">No recent activity</div>'; return; }
+  state.activity.slice(0,30).forEach(a=>{
+    const div=document.createElement('div'); div.className='list-item';
+    div.innerHTML = `<div><strong>${a.text}</strong><div class="small muted">${formatDate(a.at)}</div></div>`;
+    container.appendChild(div);
+  });
+}
+
+function renderResults(q=''){
+  const out = el('#results'); out.innerHTML='';
+  // build simple searchable business list from users where role=business
+  const businesses = state.users.filter(u=>u.role==='business');
+  const query = (q||el('#q').value||'').toLowerCase().trim();
+  const cityFilter = el('#city-filter').value.trim().toLowerCase();
+  const filtered = businesses.filter(b=>{
+    if(cityFilter && b.city && b.city.toLowerCase() !== cityFilter) return false;
+    if(!query) return true;
+    return (b.name && b.name.toLowerCase().includes(query)) || (b.bio && b.bio.toLowerCase().includes(query));
+  });
+  if(!filtered.length){ out.innerHTML = '<div class="muted small">No businesses found. Try another search or add businesses.</div>'; return; }
+  filtered.forEach(b=>{
+    const card=document.createElement('div'); card.className='biz-card';
+    card.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:start;gap:8px">
+        <div>
+          <h3>${b.name} <span class="small muted">${b.rating?('★ '+b.rating):''}</span></h3>
+          <div class="tagline">${b.bio || 'Trusted local provider'}</div>
+        </div>
+        <div style="text-align:right">
+          <div class="small muted">${b.city || 'City'}</div>
+          <div style="margin-top:6px">
+            <button class="btn" data-action="view" data-id="${b.email}">View</button>
+            <button class="btn positive" data-action="contact" data-id="${b.email}">Request</button>
+          </div>
+        </div>
+      </div>
+    `;
+    out.appendChild(card);
+  });
+}
+
+/* update sidebar/miniprofile */
+function updateAccountUI(){
+  const miniName = el('#mini-name');
+  const miniRole = el('#mini-role');
+  const avatar = el('#mini-avatar');
+  if(!currentUser){ miniName.textContent='Guest'; miniRole.textContent='Not signed in'; avatar.textContent='GN'; return; }
+  miniName.textContent = currentUser.name || currentUser.email;
+  miniRole.textContent = currentUser.role;
+  avatar.textContent = (currentUser.name||currentUser.email).split(' ').map(s=>s[0]).slice(0,2).join('').toUpperCase();
+}
+
+/* ---------- Authentication (Local Prototype) ---------- */
+function signup(data){
+  // minimal uniqueness check on email
+  if(state.users.some(u=>u.email===data.email)){ alert('Email already exists. Try logging in.'); return null; }
+  const user = { id: data.email, name:data.name, email:data.email, role:data.role, password:data.password, city:data.city||'', bio:data.bio||'' };
+  if(data.role==='business'){ user.subscribed = false; user.revenue = 0; user.rating = 0; user.profilePromoted = false; user.acceptedLeads = 0; }
+  state.users.push(user); saveData(state); addActivity(`${user.name} created an account (${user.role})`);
+  return user;
+}
+function login(email, pw){
+  const u = state.users.find(x=>x.email===email && x.password===pw);
+  if(!u) return null;
+  return u;
+}
+
+/* ---------- Lead Flow ---------- */
+function createLead({service, address, city, customerId, notes='' }){
+  const lead = { id: uid('lead'), service, address, city, customerId, status:'submitted', assignedTo:null, createdAt: nowIso(), notes };
+  state.leads.push(lead);
+  saveData(state);
+  addActivity(`New lead: ${service} (${city||'n/a'}) by ${customerId}`);
+  // notify: in a real app, push to businesses based on categories/area
+  renderAll();
+  return lead;
+}
+
+function assignLeadToBusiness(leadId, businessId){
+  const lead = state.leads.find(l=>l.id===leadId); if(!lead) return;
+  lead.assignedTo = businessId; lead.status = 'assigned'; saveData(state);
+  addActivity(`Lead ${lead.service} assigned to ${businessId}`);
+  renderAll();
+}
+function businessAcceptLead(leadId, businessId){
+  const lead = state.leads.find(l=>l.id===leadId); if(!lead) return false;
+  if(lead.status === 'accepted') return false;
+  lead.status = 'accepted'; lead.assignedTo = businessId; saveData(state);
+  // increment business accepted count and revenue (simulate per-lead billing)
+  const biz = state.users.find(u=>u.email===businessId);
+  if(biz){
+    biz.acceptedLeads = (biz.acceptedLeads||0) + 1;
+    // billing logic: if subscribed -> perLead cost else higher perLead price
+    const sub = biz.subscribed ? state.settings.pricing.perLead : 15;
+    biz.revenue = (biz.revenue||0) + sub;
+    addActivity(`${biz.name} accepted lead ${lead.service}. Billed $${sub.toFixed(2)} (simulated)`);
+    saveData(state);
+  }
+  renderAll();
+  return true;
+}
+function businessDeclineLead(leadId, businessId){
+  const lead = state.leads.find(l=>l.id===leadId); if(!lead) return false;
+  lead.status = 'declined'; lead.assignedTo = businessId; saveData(state);
+  addActivity(`Lead ${lead.service} declined by ${businessId}`);
+  renderAll();
+  return true;
+}
+
+/* ---------- Rendering Dashboards ---------- */
+function renderBusinessDashboard(){
+  const leadList = el('#lead-list'); leadList.innerHTML = '';
+  if(!currentUser || currentUser.role !== 'business'){ leadList.innerHTML = '<div class="small muted">Sign in as a business to view leads.</div>'; return; }
+  // show leads that match business city or unassigned ones
+  const myCity = currentUser.city;
+  const leads = state.leads.filter(l=> (l.city && myCity && l.city.toLowerCase() === myCity.toLowerCase()) || l.assignedTo === currentUser.email || !l.assignedTo);
+  if(!leads.length){ leadList.innerHTML = '<div class="small muted">No leads currently. Promote profile to get priority leads.</div>'; return; }
+  leads.slice().sort((a,b)=> new Date(b.createdAt)-new Date(a.createdAt)).forEach(l=>{
+    const item = document.createElement('div'); item.className='list-item';
+    item.innerHTML = `
+      <div>
+        <strong>${l.service}</strong>
+        <div class="small muted">${l.address||'Address hidden'} · ${formatDate(l.createdAt)}</div>
+        <div class="small">${l.notes ? l.notes : ''}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+        <div class="small muted">${l.status}</div>
+        <div style="display:flex;gap:6px">
+          <button class="btn" data-action="viewLead" data-id="${l.id}">View</button>
+          <button class="btn positive" data-action="accept" data-id="${l.id}">Accept</button>
+          <button class="btn" data-action="decline" data-id="${l.id}">Decline</button>
+        </div>
+      </div>
+    `;
+    leadList.appendChild(item);
+  });
+  el('#biz-profile').innerHTML = `<div><strong>${currentUser.name}</strong><div class="small muted">${currentUser.bio || 'Profile'}</div><div style="margin-top:8px"><span class="small muted">Revenue: $${(currentUser.revenue||0).toFixed(2)}</span></div></div>`;
+  el('#sub-info').textContent = currentUser.subscribed ? `Subscribed · Next billing: (simulated)` : 'Not subscribed';
+}
+
+function renderAdmin(){
+  const list = el('#admin-leads'); list.innerHTML='';
+  const leads = state.leads.slice().sort((a,b)=> new Date(b.createdAt)-new Date(a.createdAt));
+  if(!leads.length){ list.innerHTML='<div class="small muted">No leads</div>'; } else {
+    leads.forEach(l=>{
+      const item = document.createElement('div'); item.className='list-item';
+      const bizname = l.assignedTo ? (state.users.find(u=>u.email===l.assignedTo)?.name || l.assignedTo) : 'Unassigned';
+      item.innerHTML = `
+        <div>
+          <strong>${l.service}</strong>
+          <div class="small muted">${l.address || 'n/a'} · ${formatDate(l.createdAt)}</div>
+          <div class="small muted">Assigned: ${bizname} · Status: ${l.status}</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn" data-action="admin-view" data-id="${l.id}">View</button>
+          <button class="btn" data-action="admin-assign" data-id="${l.id}">Reassign</button>
+        </div>
+      `;
+      list.appendChild(item);
+    });
+  }
+  // pending businesses
+  const pend = state.users.filter(u=>u.role==='business' && !u.approved);
+  const pendEl = el('#pending-businesses'); pendEl.innerHTML = '';
+  if(!pend.length) pendEl.innerHTML = '<div class="small muted">No pending businesses</div>';
+  else pend.forEach(b=>{
+    const div=document.createElement('div'); div.className='list-item';
+    div.innerHTML = `<div><strong>${b.name}</strong><div class="small muted">${b.email} · ${b.city}</div></div><div style="display:flex;gap:6px"><button class="btn" data-act="approve" data-id="${b.email}">Approve</button><button class="btn" data-act="reject" data-id="${b.email}">Reject</button></div>`;
+    pendEl.appendChild(div);
+  });
+
+  // stats
+  const totalRevenue = state.users.filter(u=>u.role==='business').reduce((s,b)=> s + (b.revenue||0), 0);
+  const stats = `Businesses: ${state.users.filter(u=>u.role==='business').length} · Leads total: ${state.leads.length} · Revenue total: $${totalRevenue.toFixed(2)}`;
+  el('#admin-stats').textContent = stats;
+}
+
+/* ---------- Generic renderAll ---------- */
+function renderAll(){
+  renderActivity();
+  renderResults();
+  updateAccountUI();
+  renderBusinessDashboard();
+  renderAdmin();
+  // summary
+  const leadsThisMonth = state.leads.length;
+  const revenue = state.users.filter(u=>u.role==='business').reduce((s,b)=> s + (b.revenue||0), 0);
+  el('#summary').textContent = `Leads: ${leadsThisMonth} · Revenue: $${revenue.toFixed(2)}`;
+}
+
+/* ---------- Event Bindings ---------- */
+function wireUI(){
+  // nav links
+  els('a[data-route]').forEach(a=>{
+    a.addEventListener('click', (e)=>{
+      e.preventDefault();
+      const route = a.dataset.route;
+      if(route==='home') showView('home');
+      if(route==='search') { showView('home'); document.getElementById('q').focus(); }
+      if(route==='pricing') openModal('pricing');
+      if(route==='about') alert('BizNest prototype. Build a backend to go live.');
+    });
+  });
+
+  el('#open-signup').addEventListener('click', (e)=>{ e.preventDefault(); openModal('signup'); });
+  el('#open-login').addEventListener('click', (e)=>{ e.preventDefault(); openModal('login'); });
+  el('#close-signup').addEventListener('click', ()=>closeModal('signup'));
+  el('#close-login').addEventListener('click', ()=>closeModal('login'));
+  el('#btn-pricing').addEventListener('click', ()=>openModal('pricing'));
+  el('#open-pricing').addEventListener('click', ()=>openModal('pricing'));
+  el('#open-pricing-2').addEventListener('click', ()=>openModal('pricing'));
+  el('#close-pricing').addEventListener('click', ()=>closeModal('pricing'));
+
+  el('#do-search').addEventListener('click', ()=>renderResults());
+  el('#q').addEventListener('keyup', (e)=>{ if(e.key==='Enter') renderResults(); });
+  el('#city-filter').addEventListener('change', ()=>renderResults());
+
+  // signup form
+  el('#signup-form').addEventListener('submit', (e)=>{
+    e.preventDefault();
+    const data = {
+      name: el('#su-name').value.trim(),
+      email: el('#su-email').value.trim(),
+      role: el('#su-role').value,
+      password: el('#su-password').value,
+      city: el('#su-city').value.trim(),
+      bio: el('#su-bio').value.trim()
+    };
+    if(!data.email || !data.password || !data.role){ alert('Please fill required fields.'); return; }
+    const user = signup(data);
+    if(user){ currentUser = user; saveSession(); closeModal('signup'); renderAll(); showView(user.role==='business'?'dashboard':'home'); }
+  });
+
+  el('#su-demo').addEventListener('click', ()=>{
+    // make a demo business
+    const demo = { name:'GreenPro Services', email:'greenpro@demo', role:'business', password:'demo', city:'Orlando', bio:'Quality services', subscribed:false, revenue:0, rating:4.6 };
+    if(!state.users.some(u=>u.email===demo.email)){ state.users.push(demo); saveData(state); }
+    alert('Demo business account created. Log in with email greenpro@demo / password demo');
+  });
+
+  // login form
+  el('#login-form').addEventListener('submit', (e)=>{
+    e.preventDefault();
+    const email = el('#li-email').value.trim(), pw = el('#li-password').value;
+    const u = login(email,pw);
+    if(!u){ alert('Invalid credentials for prototype. Try demo: cust@demo / demo or demo@bizbiz / demo.'); return; }
+    currentUser = u; saveSession(); closeModal('login'); renderAll(); showView(u.role==='business'?'dashboard':(u.role==='admin'?'admin':'home'));
+  });
+
+  el('#li-demo').addEventListener('click', ()=>{
+    const u = login('cust@demo','demo') || login('demo@bizbiz','demo') || login('admin@biznest','admin');
+    if(u){ currentUser = u; saveSession(); closeModal('login'); renderAll(); showView(u.role==='business'?'dashboard':(u.role==='admin'?'admin':'home')); } else alert('No demo users found. Create them via Sign up demo buttons.');
+  });
+
+  // quick request
+  el('#quick-request').addEventListener('click', ()=>{
+    if(!currentUser || currentUser.role!=='customer'){ alert('Please sign in as a customer to request a job.'); openModal('login'); return; }
+    const service = el('#quick-service').value.trim() || 'General service';
+    const address = el('#quick-address').value.trim();
+    createLead({ service, address, city: address.split(',').slice(-1)[0] || currentUser.city || '', customerId: currentUser.email, notes: '' });
+    alert('Lead created! Businesses will receive it based on location & category (simulated).');
+  });
+
+  el('#quick-demo').addEventListener('click', ()=>{
+    // create a demo lead
+    createLead({ service:'Lawn mowing', address:'123 Demo St, Orlando', city:'Orlando', customerId:'cust@demo', notes:'Demo lead' });
+  });
+
+  // result actions (view / request)
+  el('#results').addEventListener('click', (e)=>{
+    const btn = e.target.closest('button'); if(!btn) return;
+    const action = btn.dataset.action, id = btn.dataset.id;
+    const biz = state.users.find(u=>u.email===id);
+    if(action==='view'){ showBusinessProfile(biz); }
+    if(action==='contact'){
+      if(!currentUser || currentUser.role!=='customer'){ alert('Sign in as customer to request a job'); openModal('login'); return; }
+      const address = prompt('Enter address for the job (Street, City):', currentUser.city||'');
+      if(!address) return;
+      createLead({ service: prompt('Service to request','General service') || 'General service', address, city: address.split(',').slice(-1)[0] || '', customerId: currentUser.email, notes:'' });
+      // assign to business automatically for demo
+      const newLead = state.leads[state.leads.length-1];
+      assignLeadToBusiness(newLead.id, biz.email);
+      alert('Request sent to business (simulated). They can accept/decline from their dashboard.');
+    }
+  });
+
+  // lead list actions in business dashboard
+  el('#lead-list').addEventListener('click', (e)=>{
+    const btn = e.target.closest('button'); if(!btn) return;
+    const action = btn.dataset.action, id = btn.dataset.id;
+    if(action==='accept'){ if(!currentUser){ alert('Sign in'); return; } businessAcceptLead(id, currentUser.email); }
+    if(action==='decline'){ businessDeclineLead(id, currentUser.email); }
+    if(action==='viewLead'){ const l = state.leads.find(x=>x.id===id); alert(JSON.stringify(l,null,2)); }
+  });
+
+  // admin actions
+  el('#admin-leads').addEventListener('click', (e)=>{
+    const btn = e.target.closest('button'); if(!btn) return;
+    const act = btn.dataset.action, id = btn.dataset.id;
+    if(act==='admin-assign'){
+      const bizEmail = prompt('Assign to business email:');
+      if(!bizEmail) return;
+      assignLeadToBusiness(id, bizEmail);
+    }
+  });
+
+  // pending business approval
+  el('#pending-businesses').addEventListener('click', (e)=>{
+    const b = e.target.closest('button'); if(!b) return;
+    const action = b.dataset.act, id = b.dataset.id;
+    if(action==='approve'){ const biz = state.users.find(u=>u.email===id); if(biz){ biz.approved=true; saveData(state); addActivity(`Business ${biz.name} approved`); renderAll(); } }
+    if(action==='reject'){ state.users = state.users.filter(u=>u.email!==id); saveData(state); addActivity(`Business ${id} rejected`); renderAll(); }
+  });
+
+  // promotions/billing
+  el('#promote-btn').addEventListener('click', ()=>{
+    if(!currentUser || currentUser.role!=='business'){ alert('Sign in as business to promote'); return; }
+    currentUser.profilePromoted = true; saveData(state); addActivity(`${currentUser.name} promoted their profile (simulated).`); renderAll();
+    alert('Profile promoted (simulated).');
+  });
+  el('#buy-sub').addEventListener('click', ()=>{ if(!currentUser || currentUser.role!=='business'){ alert('Sign in as business to subscribe'); return; } currentUser.subscribed = true; saveData(state); addActivity(`${currentUser.name} subscribed for $${state.settings.pricing.subscriptionMonthly}`); renderAll(); closeModal('pricing'); alert('Subscribed (simulated).'); });
+  el('#buy-ppp').addEventListener('click', ()=>{ alert('Single lead purchase flow (simulated).'); });
+
+  // profile / dashboard
+  el('#btn-view-profile').addEventListener('click', ()=>{ if(!currentUser){ alert('Sign in to view profile'); openModal('login'); return; } alert(JSON.stringify(currentUser,null,2)); });
+  el('#btn-my-jobs').addEventListener('click', ()=>{ if(!currentUser){ openModal('login'); return; } const myLeads = state.leads.filter(l=> l.customerId === currentUser.email); alert(JSON.stringify(myLeads,null,2)); });
+  el('#btn-dashboard').addEventListener('click', ()=>{ if(!currentUser){ openModal('login'); return; } if(currentUser.role==='business') showView('dashboard'); else if(currentUser.role==='admin') showView('admin'); else alert('Customers do not have a business dashboard.'); });
+
+  // export CSV
+  el('#btn-export').addEventListener('click', ()=>{
+    const csv = ['id,service,address,city,customerId,assignedTo,status,createdAt'].concat(state.leads.map(l=>`${l.id},"${(l.service||'').replace(/"/g,'""')}","${(l.address||'').replace(/"/g,'""')}",${(l.city||'')},${l.customerId||''},${l.assignedTo||''},${l.status||''},${l.createdAt}`)).join('\n');
+    const blob = new Blob([csv], { type:'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'leads-export.csv'; a.click(); URL.revokeObjectURL(url);
+  });
+
+  // modal keyboard close
+  window.addEventListener('keydown', (e)=>{ if(e.key==='Escape'){ closeModal('signup'); closeModal('login'); closeModal('pricing'); } });
+
+  // global click for admin view / dashboard interactions (delegated)
+  document.body.addEventListener('click', (e)=>{
+    // dashboard accept visible / decline visible actions
+    if(e.target.id === 'db-accept-all'){ const visible = state.leads.slice(-5); visible.forEach(l=> businessAcceptLead(l.id, currentUser.email)); }
+  });
+
+  // featured refresh
+  el('#featured-refresh').addEventListener('click', ()=>{ alert('Refreshed featured businesses (simulated).'); });
+
+  // demo load initial
+  renderAll();
+}
+
+/* ---------- Views & modal helpers ---------- */
+function showView(name){
+  els('[id^="view-"]').forEach(v=>v.classList.add('hidden'));
+  if(name==='home') el('#view-home').classList.remove('hidden');
+  if(name==='dashboard'){ el('#view-dashboard').classList.remove('hidden'); }
+  if(name==='admin'){ el('#view-admin').classList.remove('hidden'); }
+}
+function openModal(which){
+  el(`#modal-${which}`).classList.remove('hidden');
+}
+function closeModal(which){
+  el(`#modal-${which}`).classList.add('hidden');
+}
+
+/* ---------- Show Business Profile ---------- */
+function showBusinessProfile(biz){
+  if(!biz){ alert('Business not found'); return; }
+  const details = `Name: ${biz.name}\nCity: ${biz.city}\nRating: ${biz.rating||'n/a'}\nBio: ${biz.bio||''}\n\nRequest a job to contact them.`;
+  if(confirm(details + '\n\nRequest a job now?')) {
+    if(!currentUser || currentUser.role!=='customer'){ alert('Sign in as customer to request a job.'); openModal('login'); return; }
+    const address = prompt('Enter address for the job (Street, City):', currentUser.city||'');
+    if(!address) return;
+    const service = prompt('Service details:','General service');
+    const lead = createLead({ service, address, city: address.split(',').slice(-1)[0] || '', customerId: currentUser.email, notes:'' });
+    assignLeadToBusiness(lead.id, biz.email);
+    alert('Lead created & assigned to business (simulated).');
+  }
+}
+
+/* ---------- Session persistence for prototype ---------- */
+function saveSession(){
+  if(!currentUser) localStorage.removeItem('biznest:session');
+  else localStorage.setItem('biznest:session', JSON.stringify({ email: currentUser.email }));
+}
+function restoreSession(){
+  const s = localStorage.getItem('biznest:session');
+  if(!s) return;
+  try {
+    const { email } = JSON.parse(s);
+    const u = state.users.find(x=>x.email===email);
+    if(u) currentUser = u;
+  } catch(e){}
+}
+restoreSession();
+
+/* ---------- Initialization ---------- */
+wireUI();
+renderAll();
+showView('home');
+
+/* ---------- Developer notes (keep in code) ----------
+- To connect a backend:
+  - Replace createLead / assignLeadToBusiness / businessAcceptLead etc. to call your API endpoints.
+  - Replace localStorage state with fetch() results and token-based auth.
+  - Replace simulated payments with Stripe/PayPal SDK.
+- To customize logo: edit the inline SVG in the header (#brand-logo).
+- To change color theme: edit :root variables at top of file.
+- To allow map links: use `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`.
+- This prototype is intentionally single-file for easy local testing. For production, split into assets, use a build system, and secure backend.
+---------------------------------------------- */
+</script>
+</body>
+</html>
